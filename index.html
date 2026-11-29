@@ -413,7 +413,7 @@
         #intro { position: fixed; inset: 0; z-index: 5000; background: rgba(0,0,0,.65); display: none; align-items: center; justify-content: center; padding: 14px; }
         #intro.visible { display: flex; }
         .intro-card { position: relative; max-height: calc(100dvh - 24px); overflow-y: auto; width: 360px; max-width: 100%; background: var(--panel); border: 1px solid var(--border2); border-radius: 14px; padding: 22px 20px 16px; box-shadow: 0 8px 40px rgba(0,0,0,.55); }
-        .intro-vis { height: 64px; display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+        .intro-vis { min-height: 64px; display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
         .intro-vis .ib { min-width: 40px; height: 24px; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #fff; display: flex; align-items: center; justify-content: center; }
         .intro-card h2 { font-size: 17px; margin-bottom: 8px; letter-spacing: -.2px; }
         .intro-card p { font-size: 13px; line-height: 1.55; color: var(--muted); min-height: 40px; }
@@ -1778,16 +1778,20 @@ function jpTrackStart(s, e, silent, si, ei) {
     if (!silent) map.flyTo(t.pos || [t.stops[t.si].lat, t.stops[t.si].lng], 16, { duration: 1.2 });
 }
 
-const INTRO_KEY = 'stcp_intro_v2';
+const INTRO_KEY = 'stcp_intro_v3';
 const introEl = document.getElementById('intro'), introCard = introEl.querySelector('.intro-card'), introSpot = document.getElementById('intro-spot');
 const introNext = document.getElementById('intro-next'), introPrev = document.getElementById('intro-prev');
 const badgeVis = ['200', '500', '600', '700', '800', '900', '1M'].map(l => `<span class="ib" style="background:${getBusColor(l)}${l === '500' ? ';color:#111318' : ''}">${l}</span>`).join('');
 const mockIsland = `<div style="width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:14px"><div class="ji-bar" style="cursor:default"><span class="ji-badge" style="background:#187ec2">200</span><div class="ji-main"><div class="ji-times"><b>21:24</b> → <b>21:32</b></div><div class="ji-status">Parte em 3 min</div></div><span class="ji-chev">⌄</span></div></div>`;
+const mockRow = l => { const r = ROUTES[l] || ['', '']; return `<div class="stop-arrival-row"><div class="stop-arrival-badge" style="background:${getBusColor(l)}${getBusColor(l) === '#fcd116' ? ';color:#111318' : ''}">${l}</div><div class="stop-arrival-dest">${r[1]}</div><div class="stop-arrival-time-wrap"><div class="stop-arrival-time">__T__</div></div></div>`; };
+const mockStop = () => `<div style="width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:14px;overflow:hidden">${mockRow('204').replace('__T__', 'A chegar')}${mockRow('504').replace('__T__', '4 min')}${mockRow('803').replace('__T__', '9 min')}</div>`;
 const introSteps = [
     { v: badgeVis, t: 'Mapa de autocarros em tempo real', p: 'Cada ponto no mapa é um autocarro. A cor indica a linha e a seta o sentido de movimento. Toque num para ver a respetiva linha.' },
-    { target: '#search-wrap', sb: 'open', t: 'Pesquisar linhas', p: 'Procure por linha ou destino ou filtre por 200, 300... e selecione a direção para ver o percurso e as paragens.' },
+    { target: '#search-wrap', sb: 'open', t: 'Pesquisar linhas', p: 'Procure por linha ou destino e selecione a direção para ver o percurso e as paragens.' },
+    { target: '#op-filter', sb: 'open', t: 'Filtrar por grupos', p: 'Toque num grupo (200, 300, 400... ZC, M) para ver só as linhas desse grupo. Toque outra vez no mesmo grupo para voltar a mostrar todas.' },
     { target: '#toggle-btn', sb: 'open', t: 'Recolher o painel', p: 'Esconda ou mostre o painel para ver o mapa inteiro.' },
-    { target: '#stops-btn', sb: 'close', t: 'Paragens', p: 'Mostra todas as paragens. Toque numa para ver as próximas chegadas.' },
+    { target: '#stops-btn', sb: 'close', t: 'Paragens', p: 'Mostra todas as paragens no mapa. Toque numa para ver as próximas passagens.' },
+    { v: mockStop(), t: 'Tempos reais na paragem', p: 'Ao tocar numa paragem abre-se a lista das próximas passagens, com o tempo real previsto para cada autocarro. "A chegar" significa que está mesmo a passar. Use ↻ para atualizar e toque no número da linha para ver o percurso.' },
     { target: '#gps-btn', sb: 'close', t: 'A sua localização', p: 'Centra o mapa onde você está.' },
     { target: '#jp-btn', sb: 'close', t: 'Planear viagem', p: 'Escolha linha, partida e chegada para ver horas e duração. Toque no ícone do autocarro para acompanhar a viagem.' },
     { v: mockIsland, t: 'Viagem em curso', p: 'Ao seguir um autocarro, a viagem fica numa ilha no topo do mapa. Toque nela para expandir e no ✕ para terminar.' }
