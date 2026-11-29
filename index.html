@@ -306,6 +306,19 @@
         .bus-panel-nextstop { font-size: 10px; color: var(--muted); margin-top: 1px; }
         .stop-arrival-dest { font-size: 11px; color: var(--text); flex: 1; min-width: 0; }
         .clickable { cursor: pointer; }
+        .stop-arrival-row.clickable:hover { background: rgba(255,255,255,0.05); }
+        #toast {
+            position: fixed; left: 50%; z-index: 2600;
+            bottom: max(24px, env(safe-area-inset-bottom) + 12px);
+            transform: translateX(-50%) translateY(8px);
+            max-width: calc(100vw - 24px); width: max-content;
+            background: var(--panel); color: var(--text);
+            border: 1px solid var(--border2); border-radius: 8px;
+            padding: 9px 14px; font-size: 12px; line-height: 1.4; text-align: center;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+            opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+        }
+        #toast.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
 
         #jp-btn {
             bottom: max(140px, env(safe-area-inset-bottom) + 122px);
@@ -579,6 +592,7 @@
         <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
     </svg>
 </div>
+<div id="toast" role="status" aria-live="polite"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const toggleBtn     = document.getElementById('toggle-btn');
@@ -735,10 +749,40 @@ map.on('locationfound', (e) => {
         userMarker.setLatLng(userPos);
     }
 });
-map.locate({ watch: true, enableHighAccuracy: true });
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+function showToast(msg, ms = 3500) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('visible'), ms);
+}
+let locating = false, flyOnFix = false;
+function startLocate() {
+    locating = true;
+    map.locate({ watch: true, enableHighAccuracy: true, timeout: 20000 });
+}
+map.on('locationfound', () => {
+    if (!flyOnFix) return;
+    flyOnFix = false;
+    map.flyTo(userPos, 16, { duration: 1.5 });
+});
+map.on('locationerror', (e) => {
+    if (userPos && e.code !== 1) return;
+    locating = false;
+    flyOnFix = false;
+    map.stopLocate();
+    showToast(
+        e.code === 1 ? 'Localização bloqueada. Ative a permissão de localização no navegador.'
+        : e.code === 3 ? 'Tempo esgotado ao obter a localização. Toque de novo para tentar.'
+        : 'Não foi possível obter a sua localização.',
+        5000
+    );
+});
 document.getElementById('gps-btn').addEventListener('click', () => {
     if (userPos) map.flyTo(userPos, 16, { duration: 1.5 });
-    else alert('A aguardar sinal GPS...');
+    else if (locating) showToast('A aguardar sinal GPS…');
+    else { flyOnFix = true; startLocate(); showToast('A obter a sua localização…'); }
 });
 const PROXY_BASE = 'https://stcp-proxy.onrender.com';
 
@@ -869,9 +913,19 @@ function renderArrivals(data) {
         timeWrap.appendChild(timeEl);
         const row = document.createElement('div');
         row.className = 'stop-arrival-row';
+        const tripId = a.trip_id ?? a.tripId ?? null;
+        if (tripId != null) {
+            row.classList.add('clickable');
+            row.addEventListener('click', () => flyToTripBus(tripId));
+        }
         row.append(badge, destEl, timeWrap);
         stopPanelBody.appendChild(row);
     });
+}
+function flyToTripBus(tripId) {
+    const bus = liveData.find(b => String(b.tripId ?? b.trip_id) === String(tripId));
+    if (!bus || !bus.lat || !bus.lng) { showToast('Este autocarro ainda não está visível no mapa.'); return; }
+    map.flyTo([bus.lat, bus.lng], 16, { duration: 1 });
 }
 function openStopPanel(stop) {
     _currentStop = stop;
@@ -1209,7 +1263,7 @@ async function updateBuses() {
     updateBusPanel();
     jpTrackUpdate();
     counterEl.innerText = `Autocarros: ${activeIds.size}`;
-    timestampEl.innerText = `Update: ${formatTimestamp(data[0])}`;
+    timestampEl.innerText = `Update: ${formatTimestamp(data.reduce((a, b) => (busTimestampMs(b) ?? 0) > (busTimestampMs(a) ?? 0) ? b : a))}`;
     checkStaleWarning(data);
     return true;
 }
