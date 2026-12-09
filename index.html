@@ -688,8 +688,11 @@ const ROUTES = {
     "500": ["São Bento", "Matosinhos (Mercado)"],
     "209": ["Pasteleira", "Prelada"],
 };
+const MB = 'MB1';
+let mbData = null;
 function getBusColor(line) {
     if (!line) return '#ffffff';
+    if (line === MB) return mbData ? '#' + mbData.routes[0].route_color : '#2BBBB5';
     const s = line.toString().toUpperCase().trim();
     if (s.endsWith('M')) return '#000000';
     const n = parseInt(s);
@@ -711,23 +714,7 @@ L.tileLayer('https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{
     attribution: '&copy; <a href="https://stadiamaps.com/">Stadia Maps</a> &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 20
 }).addTo(map);
-let resizeTimer = null;
-new ResizeObserver(() => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => map.invalidateSize({ animate: false, pan: false }), 120);
-}).observe(document.getElementById('map'));
-
-let repaintTimer = null;
-function repaintVectors() {
-    if (map._animatingZoom) { repaintTimer = setTimeout(repaintVectors, 120); return; }
-    [map.options.renderer, ...Object.values(map._paneRenderers || {})].forEach(r => {
-        if (r && r._map && r._container && typeof r._update === 'function') r._update();
-    });
-}
-map.on('zoomend moveend resize', () => {
-    clearTimeout(repaintTimer);
-    repaintTimer = setTimeout(repaintVectors, 120);
-});
+new ResizeObserver(() => map.invalidateSize({ animate: false })).observe(document.getElementById('map'));
 let isZooming    = false;
 const routeFullCache = {};
 const routeStopsCache = {};
@@ -886,6 +873,12 @@ function getDirLabel(line, directionId) {
 }
 async function fetchStopArrivals(stop) {
     const token = ++stopRequestId;
+    if (stop.mb) {
+        renderArrivals(mbArrivals(stop.id, !allStopsVisible && selectedLine === MB ? selectedDirection : null)
+            .filter(a => a.arrival_minutes <= 59)
+            .sort((a, b) => a.trip_headsign.localeCompare(b.trip_headsign, 'pt') || a.arrival_minutes - b.arrival_minutes));
+        return;
+    }
     stopPanelBody.innerHTML = '<div class="side-panel-empty">A carregar...</div>';
     const data = await fetchJson(`${PROXY_BASE}/?stop=${stop.id}`, undefined, () => token === stopRequestId);
     if (token === stopRequestId) renderArrivals(data || []);
@@ -928,7 +921,7 @@ function renderArrivals(data) {
         const row = document.createElement('div');
         row.className = 'stop-arrival-row';
         const tripId = a.trip_id ?? a.tripId ?? null;
-        if (tripId != null) {
+        if (tripId != null && colorKey !== MB) {
             row.classList.add('clickable');
             row.addEventListener('click', () => flyToTripBus(a));
         }
@@ -952,7 +945,7 @@ function openStopPanel(stop) {
     busPanel.classList.remove('visible');
     stopPanel.classList.toggle('sidebar-closed', sidebar.classList.contains('collapsed'));
     document.getElementById('stop-panel-name').textContent = stop.name;
-    document.getElementById('stop-panel-badge').textContent = stop.id;
+    document.getElementById('stop-panel-badge').textContent = stop.mb ? MB : stop.id;
     stopPanel.classList.add('visible');
     fetchStopArrivals(stop);
     clearInterval(_stopRefreshTimer);
@@ -975,6 +968,7 @@ async function buildSidebar() {
         if (!isNaN(bNum)) return 1;
         return a.localeCompare(b);
     });
+    lines.unshift(MB);
     const arrowSvg    = `<svg width="14" height="10" viewBox="0 0 14 10" fill="none"><path d="M9 1l4 4-4 4M5 9L1 5l4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     const circularSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M12 2a10 10 0 0 1 7.39 16.74M12 2v4M19.39 18.74l-3.06-1.47M12 22a10 10 0 0 1-7.39-16.74M12 22v-4M4.61 5.26l3.06 1.47" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
     let activeGroup = null;
@@ -984,11 +978,12 @@ async function buildSidebar() {
         const q = normalize(searchInput.value);
         let count = 0;
         lines.forEach(line => {
+            if (line === MB && !mbData) return;
             if (activeGroup && lineGroup(line) !== activeGroup) return;
-            const info   = ROUTES[line];
+            const info   = line === MB ? getRouteLabels(MB) : ROUTES[line];
             const origin = info ? info[0] : '';
             const dest   = info ? info[1] : '';
-            if (q && !(normalize(line).includes(q) || normalize(dest).includes(q) || normalize(origin).includes(q))) return;
+            if (q && !(normalize(line).includes(q) || normalize(dest).includes(q) || normalize(origin).includes(q) || (line === MB && 'metrobus'.includes(q)))) return;
             count++;
             const item = document.createElement('div');
             item.className = 'route-item' + (line === selectedLine ? ' active' : '');
@@ -1069,6 +1064,7 @@ function updateBusPanel() {
     busPanelBody.innerHTML = '';
     if (!buses.length) {
         busPanelBody.innerHTML = '<div class="side-panel-empty">Nenhum autocarro em circulação</div>';
+        if (selectedLine === MB) busPanelBody.insertAdjacentHTML('beforeend', '<div class="side-panel-empty">Metrobus Do Porto ainda não dispõe de posições GPS ou dados em tempo real.</div>');
         return;
     }
     const dirLbl = document.createElement('div');
@@ -1306,7 +1302,66 @@ document.addEventListener('visibilitychange', () => {
     if (!document.hidden) pollBuses();
 });
 
+const mbReady = fetchJson('metrobus.json').then(data => {
+    if (!data) return null;
+    mbData = data;
+    const dirs = [];
+    data.routes[0].trips.forEach(trip => {
+        if (dirs.some(d => d.direction_id === trip.direction_id)) return;
+        dirs.push({ direction_id: trip.direction_id, headsign: trip.trip_headsign });
+        const stops = trip.stop_times.map(s => ({ id: s.stop_id, name: s.stop_name, lat: s.stop_lat, lng: s.stop_lon, mb: true }));
+        const coords = data.shapes[trip.shape_id].map(p => [p.shape_pt_lat, p.shape_pt_lon]);
+        const key = `${MB}_${trip.direction_id}`;
+        routeFullCache[key] = { promise: Promise.resolve({ coords, stops }), expires: Infinity };
+        routeStopsCache[key] = { stops, expires: Infinity };
+    });
+    dirs.sort((a, b) => a.direction_id - b.direction_id);
+    routeDirCache[MB] = dirs;
+    routeDirExpiry[MB] = Infinity;
+    return data;
+});
+const gtfsSecs = t => t.split(':').reduce((acc, n) => acc * 60 + Number(n), 0);
+function lisbonNow() {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+        .formatToParts(new Date()).map(x => [x.type, x.value]));
+    const weekday = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay()];
+    return { date: p.year + p.month + p.day, weekday, secs: gtfsSecs(`${p.hour}:${p.minute}:${p.second}`) };
+}
+function mbServiceActive(id, now) {
+    const s = mbData.services.find(x => x.service_id === id);
+    const ex = (s.exceptions || []).find(e => e.date === now.date);
+    if (ex) return ex.exception_type === 1;
+    return now.date >= s.start_date && now.date <= s.end_date && s.days[now.weekday] === 1;
+}
+function mbArrivals(stopId, directionId = null) {
+    if (!mbData) return [];
+    const now = lisbonNow(), out = [];
+    mbData.routes[0].trips.forEach(trip => {
+        if (directionId !== null && trip.direction_id !== directionId) return;
+        if (!mbServiceActive(trip.service_id, now)) return;
+        const st = trip.stop_times.find(s => s.stop_id === stopId);
+        if (!st) return;
+        const found = [];
+        trip.frequencies.forEach(f => {
+            for (let t = gtfsSecs(f.start_time); t < gtfsSecs(f.end_time) && found.length < 6; t += f.headway_secs) {
+                const wait = t + gtfsSecs(st.departure_time) - now.secs;
+                if (wait >= 0) found.push({ arrival_minutes: Math.floor(wait / 60), line: MB, trip_headsign: trip.trip_headsign, direction_id: trip.direction_id, trip_id: `${trip.trip_id}@${t}` });
+            }
+        });
+        out.push(...found);
+    });
+    return out.sort((a, b) => a.arrival_minutes - b.arrival_minutes);
+}
+
+const fetchArrivals = (stop, isCurrent) => stop.mb
+    ? Promise.resolve(mbArrivals(stop.id))
+    : fetchJson(`${PROXY_BASE}/?stop=${stop.id}`, undefined, isCurrent);
 buildSidebar();
+mbReady.then(data => {
+    if (!data) return;
+    renderRouteList();
+    if (jpReady) jpBuildLineOptions();
+});
 pollBuses();
 document.getElementById('stop-panel-close').addEventListener('click', () => {
     closeStopPanel();
@@ -1343,8 +1398,10 @@ function loadAllStops() {
 }
 let allStopsVisible = false;
 let allStopMarkers  = [];
+let allStopsToken   = 0;
 async function toggleAllStops() {
     const btn = document.getElementById('stops-btn');
+    const token = ++allStopsToken;
     if (allStopsVisible) {
         allStopMarkers.forEach(m => map.removeLayer(m));
         allStopMarkers = [];
@@ -1356,11 +1413,18 @@ async function toggleAllStops() {
     allStopsVisible = true;
     btn.classList.add('active');
     btn.querySelector('svg').style.stroke = 'var(--c-blue)';
-    const stops = await loadAllStops();
-    if (!allStopsVisible || allStopMarkers.length) return;
-    stops.forEach(stop => {
-        allStopMarkers.push(makeStopMarker(stop, { radius: 3, weight: 1.5, fillColor: '#555' }));
+    const addMarkers = stops => {
+        if (token !== allStopsToken) return;
+        stops.forEach(stop => {
+            allStopMarkers.push(makeStopMarker(stop, { radius: 3, weight: 1.5, fillColor: stop.mb ? getBusColor(MB) : '#555' }));
+        });
+    };
+    mbReady.then(data => {
+        if (!data) return;
+        const unique = new Map([0, 1].flatMap(d => getRouteStops(MB, d)).map(s => [s.id, s]));
+        addMarkers([...unique.values()]);
     });
+    addMarkers(await loadAllStops());
 }
 document.getElementById('stops-btn').addEventListener('click', toggleAllStops);
 
@@ -1375,13 +1439,14 @@ let jpLine = null, jpDir = null, jpStops = [], jpLoadToken = 0, jpCalcToken = 0,
 let jpNear = [], jpNearKey = '', jpNearAt = 0, jpNearToken = 0, jpTouched = false, jpAuto = false;
 
 function jpSortedLines() {
-    return Object.keys(ROUTES).sort((a, b) => {
+    const lines = Object.keys(ROUTES).sort((a, b) => {
         const aNum = parseInt(a), bNum = parseInt(b);
         if (!isNaN(aNum) && !isNaN(bNum)) return aNum - bNum;
         if (!isNaN(aNum)) return -1;
         if (!isNaN(bNum)) return 1;
         return a.localeCompare(b);
     });
+    return mbData ? [MB, ...lines] : lines;
 }
 function jpMeters(lat1, lng1, lat2, lng2) {
     const dLat = (lat2 - lat1) * 111320;
@@ -1393,7 +1458,7 @@ function jpBuildLineOptions() {
     jpLineSel.innerHTML = '';
     const mk = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; };
     const lineText = line => {
-        const info = ROUTES[line] || ['', ''];
+        const info = line === MB ? getRouteLabels(MB) : ROUTES[line] || ['', ''];
         return info[0].startsWith('Circular') ? `${lineLabel(line)} · ${info[0]}` : `${lineLabel(line)} · ${info[0]} ↔ ${info[1]}`;
     };
     let host = jpLineSel;
@@ -1432,17 +1497,18 @@ async function jpLoadNearby() {
     const token = ++jpNearToken;
     const stops = await loadAllStops().catch(() => []);
     if (token !== jpNearToken) return;
-    const near = (stops || [])
+    const mbStops = [...new Map([0, 1].flatMap(d => mbData ? getRouteStops(MB, d) : []).map(s => [s.id, s])).values()];
+    const near = [...(stops || []), ...mbStops]
         .map(st => ({ st, d: jpMeters(userPos.lat, userPos.lng, st.lat, st.lng) }))
         .filter(x => x.d <= 500)
         .sort((a, b) => a.d - b.d)
         .slice(0, 15);
-    const results = await Promise.all(near.map(x => fetchJson(`${PROXY_BASE}/?stop=${x.st.id}`, undefined, () => token === jpNearToken)));
+    const results = await Promise.all(near.map(x => fetchArrivals(x.st, () => token === jpNearToken)));
     if (token !== jpNearToken) return;
     const found = new Map();
     results.forEach((data, i) => {
         jpParseArrivals(data).forEach(a => {
-            if (!ROUTES[a.line]) return;
+            if (!ROUTES[a.line] && a.line !== MB) return;
             const hasDir = a.dirId !== undefined && a.dirId !== null;
             const k = `${a.line}|${hasDir ? a.dirId : normalize(a.head)}`;
             const dist = Math.round(near[i].d);
@@ -1485,7 +1551,7 @@ function jpOpen() {
     jpOverlay.classList.add('visible');
     jpBtn.classList.add('active');
     if (!jpLine) {
-        jpAuto = !(selectedLine && ROUTES[selectedLine]);
+        jpAuto = !(selectedLine && (ROUTES[selectedLine] || selectedLine === MB));
         const start = jpAuto ? jpLineSel.options[0].value : selectedLine;
         jpLineSel.value = start;
         jpApplySelection(start);
@@ -1627,8 +1693,8 @@ async function jpCalc(silent) {
     if (!silent) jpResults.innerHTML = '<div class="side-panel-empty">A carregar...</div>';
     const isCurrent = () => token === jpCalcToken;
     const [startData, endData] = await Promise.all([
-        fetchJson(`${PROXY_BASE}/?stop=${jpStops[si].id}`, undefined, isCurrent),
-        fetchJson(`${PROXY_BASE}/?stop=${jpStops[ei].id}`, undefined, isCurrent)
+        fetchArrivals(jpStops[si], isCurrent),
+        fetchArrivals(jpStops[ei], isCurrent)
     ]);
     if (!isCurrent()) return;
     const starts = jpParseArrivals(startData).filter(jpMatches).sort((a, b) => a.mins - b.mins).slice(0, 4);
@@ -1656,6 +1722,7 @@ async function jpCalc(silent) {
             <div class="jp-mid"><span>${dur != null ? dur + ' min' : ''}</span>
                 <svg width="40" height="10" viewBox="0 0 40 10" fill="none"><path d="M1 5h36M33 1l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
             <div class="jp-col end"><div class="jp-time arr">${e ? jpClock(e.mins) : '–'}</div><div class="jp-sub">${e ? 'Chegada' : 'Sem previsão'}</div></div>`;
+        if (jpLine === MB) row.querySelector('.jp-track').title = 'Seguir viagem';
         row.querySelector('.jp-track').addEventListener('click', () => jpTrackStart(s, e, false, si, ei));
         jpResults.appendChild(row);
     });
@@ -1754,6 +1821,7 @@ function jpTrackUpdate() {
     const sp = c => c === 1 ? '1 paragem' : `${c} paragens`;
     let status = '', frac = 0, arrived = false;
     t.pos = null;
+    if (t.line === MB && Date.now() >= t.depAt) t.departed = true;
     if (bus) {
         t.pos = [bus.lat, bus.lng];
         const L = jpLocate(bus, t), s0 = t.cum[t.si], e0 = t.cum[t.ei];
@@ -1785,7 +1853,7 @@ async function jpTrackRefresh() {
     if (!t || t.refreshing || document.hidden) return;
     t.refreshing = true;
     const cur = () => jpTrack === t;
-    const fetchStop = st => fetchJson(`${PROXY_BASE}/?stop=${st.id}`, undefined, cur);
+    const fetchStop = st => fetchArrivals(st, cur);
     const [a, b] = await Promise.all([t.departed ? null : fetchStop(t.stops[t.si]), fetchStop(t.stops[t.ei])]);
     t.refreshing = false;
     if (!cur()) return;
