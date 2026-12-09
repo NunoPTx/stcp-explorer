@@ -711,7 +711,23 @@ L.tileLayer('https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{
     attribution: '&copy; <a href="https://stadiamaps.com/">Stadia Maps</a> &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 20
 }).addTo(map);
-new ResizeObserver(() => map.invalidateSize({ animate: false })).observe(document.getElementById('map'));
+let resizeTimer = null;
+new ResizeObserver(() => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => map.invalidateSize({ animate: false, pan: false }), 120);
+}).observe(document.getElementById('map'));
+
+let repaintTimer = null;
+function repaintVectors() {
+    if (map._animatingZoom) { repaintTimer = setTimeout(repaintVectors, 120); return; }
+    [map.options.renderer, ...Object.values(map._paneRenderers || {})].forEach(r => {
+        if (r && r._map && r._container && typeof r._update === 'function') r._update();
+    });
+}
+map.on('zoomend moveend resize', () => {
+    clearTimeout(repaintTimer);
+    repaintTimer = setTimeout(repaintVectors, 120);
+});
 let isZooming    = false;
 const routeFullCache = {};
 const routeStopsCache = {};
