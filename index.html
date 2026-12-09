@@ -5,7 +5,7 @@
     <title>STCP - Rede de Autocarros</title>
     <link rel="icon" type="image/png" href="https://stcp.pt/media/cache/favicon/uploads/favicon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@2.0.0-beta.6/dist/leaflet.css" />
     <style>
         :root {
             --bg:      #111318;
@@ -590,7 +590,7 @@
     </svg>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@2.0.0-beta.6/dist/leaflet-global.js"></script>
 <script>
 const toggleBtn     = document.getElementById('toggle-btn');
 const sidebar       = document.getElementById('sidebar');
@@ -709,8 +709,8 @@ function getBusColor(line) {
 function lineLabel(line) { return line === '107' ? 'ZC' : line; }
 function canonicalLine(line) { return String(line).toUpperCase() === 'ZC' ? '107' : line; }
 const normalize = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-const map = L.map('map', { center: [41.157, -8.585], zoom: 13, minZoom: 12, zoomControl: false, renderer: L.canvas({ tolerance: 11 }) });
-L.tileLayer('https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key=fede03a2-c7f6-4c7f-a524-d51e37c2017c', {
+const map = new L.LeafletMap('map', { center: [41.157, -8.585], zoom: 13, minZoom: 12, zoomControl: false, renderer: new L.Canvas({ tolerance: 11 }) });
+new L.TileLayer('https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key=fede03a2-c7f6-4c7f-a524-d51e37c2017c', {
     attribution: '&copy; <a href="https://stadiamaps.com/">Stadia Maps</a> &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 20
 }).addTo(map);
@@ -742,9 +742,9 @@ map.on('zoomend',   () => { isZooming = false; });
 map.on('locationfound', (e) => {
     userPos = e.latlng;
     if (!userMarker) {
-        userMarker = L.marker(userPos, {
+        userMarker = new L.Marker(userPos, {
             zIndexOffset: 1000,
-            icon: L.divIcon({ className: 'user-location-marker', html: '<svg class="user-person" viewBox="3 2 18 20"><circle cx="12" cy="7" r="4" style="fill:#187ec2;stroke:#fff;stroke-width:1.2"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8z" style="fill:#187ec2;stroke:#fff;stroke-width:1.2;stroke-linejoin:round"/></svg>', iconSize: [21, 21], iconAnchor: [10, 10] })
+            icon: new L.DivIcon({ className: 'user-location-marker', html: '<svg class="user-person" viewBox="3 2 18 20"><circle cx="12" cy="7" r="4" style="fill:#187ec2;stroke:#fff;stroke-width:1.2"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8z" style="fill:#187ec2;stroke:#fff;stroke-width:1.2;stroke-linejoin:round"/></svg>', iconSize: [21, 21], iconAnchor: [10, 10] })
         }).addTo(map);
     } else {
         userMarker.setLatLng(userPos);
@@ -1102,7 +1102,7 @@ function updateBusPanel() {
     });
 }
 function makeStopMarker(stop, { radius, fillColor, weight = 2, color = '#fff' }) {
-    const marker = L.circleMarker([stop.lat, stop.lng], { radius, color, weight, fillColor, fillOpacity: 1, interactive: true })
+    const marker = new L.CircleMarker([stop.lat, stop.lng], { radius, color, weight, fillColor, fillOpacity: 1, interactive: true })
         .bindTooltip(stop.name, { direction: 'top' })
         .addTo(map);
     marker.on('click', (e) => { L.DomEvent.stopPropagation(e); openStopPanel(stop); });
@@ -1144,7 +1144,7 @@ function selectLine(line, busDirectionId, byBus = false) {
     });
 }
 function drawRoutePolyline(coords, color, weight, extra = {}) {
-    currentRouteLayer = L.polyline(coords, { color, weight, opacity: 1, lineJoin: 'round', ...extra }).addTo(map);
+    currentRouteLayer = new L.Polyline(coords, { color, weight, opacity: 1, lineJoin: 'round', ...extra }).addTo(map);
 }
 let routeRequestId = 0;
 let jpTrack = null, jpTrackTimer = null, jpMarks = [], jpEditing = false, jpUserChanged = false, jpRouteReq = 0;
@@ -1264,8 +1264,8 @@ async function updateBuses() {
             }
         } else {
             const iconHtml = `<div class="bus-wrapper"><div class="bus-dot" style="--bus-color: ${color}"></div><svg class="bus-direction" style="--bus-bearing: ${heading}deg" viewBox="0 0 40 40"><path d="M20 4l5 8H15z" fill="white" /></svg></div>`;
-            const m = L.marker([lat, lon], {
-                icon: L.divIcon({ className: 'bus-custom-icon', html: iconHtml, iconSize: [40, 40], iconAnchor: [20, 20] })
+            const m = new L.Marker([lat, lon], {
+                icon: new L.DivIcon({ className: 'bus-custom-icon', html: iconHtml, iconSize: [40, 40], iconAnchor: [20, 20] })
             }).addTo(map);
             m.bindPopup(popupContent);
             m.bus = { line, directionId };
@@ -1892,7 +1892,7 @@ function jpTrackStop() {
 function jpDrawMarks(t) {
     jpClearMarks();
     [[t.si, '#00ac00'], [t.ei, '#ff0000']].forEach(([i, c]) => jpMarks.push(
-        L.circleMarker([t.stops[i].lat, t.stops[i].lng], { radius: 9, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1, pane: 'jpPane', interactive: false })));
+        new L.CircleMarker([t.stops[i].lat, t.stops[i].lng], { radius: 9, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1, pane: 'jpPane', interactive: false })));
     jpSyncMarks();
 }
 function jpTrackStart(s, e, silent, si, ei) {
