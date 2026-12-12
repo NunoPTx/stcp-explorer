@@ -140,6 +140,7 @@
             transition: left 0.25s;
         }
         #toggle-btn.open { left: 370px; }
+        .centered-glyph { display: block; line-height: 1; transform: translateY(-1px); }
         #map { flex: 1; height: 100vh; background: #111; }
         @media (max-width: 768px) {
             body { position: relative; overflow: visible; }
@@ -456,7 +457,7 @@
     </style>
 </head>
 <body class="sidebar-open">
-<button id="toggle-btn" class="open">&#8249;</button>
+<button id="toggle-btn" class="open"><span class="centered-glyph">&#8249;</span></button>
 <div id="sidebar">
     <div id="sidebar-header">
         <div class="logo-mark"><img src="https://stcp.pt/media/cache/favicon/uploads/favicon.png" alt="STCP"></div>
@@ -464,7 +465,7 @@
             <h1>STCP</h1>
             <p id="route-count">Linhas</p>
         </div>
-        <button id="help-btn" title="Ajuda">?</button>
+        <button id="help-btn" title="Ajuda"><span class="centered-glyph">?</span></button>
     </div>
     <div id="search-wrap">
         <input id="search" type="text" placeholder="Escolha uma linha ou destino">
@@ -609,7 +610,7 @@ function setSidebar(collapsed) {
     sidebar.classList.toggle('collapsed', collapsed);
     toggleBtn.classList.toggle('open', !collapsed);
     document.body.classList.toggle('sidebar-open', !collapsed);
-    toggleBtn.textContent = collapsed ? '›' : '‹';
+    toggleBtn.querySelector('.centered-glyph').textContent = collapsed ? '›' : '‹';
     busPanel.classList.toggle('sidebar-closed', collapsed);
     stopPanel.classList.toggle('sidebar-closed', collapsed);
     jpPlaceIsland();
