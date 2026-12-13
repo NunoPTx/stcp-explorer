@@ -426,6 +426,7 @@
         .intro-card { position: relative; max-height: calc(100dvh - 24px); overflow-y: auto; width: 360px; max-width: 100%; background: var(--panel); border: 1px solid var(--border2); border-radius: 14px; padding: 22px 20px 16px; box-shadow: 0 8px 40px rgba(0,0,0,.55); }
         .intro-vis { min-height: 64px; display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
         .intro-vis .ib { min-width: 40px; height: 24px; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #fff; display: flex; align-items: center; justify-content: center; }
+        .intro-metrobus-logo { display: block; width: min(288px, 100%); height: auto; border-radius: 14px; }
         .intro-card h2 { font-size: 17px; margin-bottom: 8px; letter-spacing: -.2px; }
         .intro-card p { font-size: 13px; line-height: 1.55; color: var(--muted); min-height: 40px; }
         .intro-vis:empty { display: none; }
@@ -483,7 +484,7 @@
         <button class="vbtn op-btn" data-grp="M">M</button>
     </div>
     <div id="variant-bar">
-        <div id="variant-label">Escolher variante</div>
+        <div id="variant-label">Escolher direção</div>
         <div id="variant-btns"></div>
     </div>
     <div id="route-list"></div>
@@ -1065,7 +1066,7 @@ function updateBusPanel() {
     busPanelBody.innerHTML = '';
     if (!buses.length) {
         busPanelBody.innerHTML = '<div class="side-panel-empty">Nenhum autocarro em circulação</div>';
-        if (selectedLine === MB) busPanelBody.insertAdjacentHTML('beforeend', '<div class="side-panel-empty">Metrobus Do Porto ainda não dispõe de posições GPS ou dados em tempo real.</div>');
+        if (selectedLine === MB) busPanelBody.insertAdjacentHTML('beforeend', '<div class="side-panel-empty">MetroBus do Porto ainda não dispõe de posições GPS ou dados em tempo real.</div>');
         return;
     }
     const dirLbl = document.createElement('div');
@@ -1929,7 +1930,7 @@ function jpTrackStart(s, e, silent, si, ei) {
     if (!silent) map.flyTo(t.pos || [t.stops[t.si].lat, t.stops[t.si].lng], 16, { duration: 1.2 });
 }
 
-const INTRO_KEY = 'stcp_intro_v3';
+const INTRO_KEY = 'stcp_intro_v4';
 const introEl = document.getElementById('intro'), introCard = introEl.querySelector('.intro-card'), introSpot = document.getElementById('intro-spot');
 const introNext = document.getElementById('intro-next'), introPrev = document.getElementById('intro-prev');
 const badgeVis = ['200', '500', '600', '700', '800', '900', '1M'].map(l => `<span class="ib" style="background:${getBusColor(l)}${l === '500' ? ';color:#111318' : ''}">${l}</span>`).join('');
@@ -1942,10 +1943,11 @@ const introSteps = [
     { target: '#op-filter', sb: 'open', t: 'Filtrar por grupos', p: 'Toque num grupo (200, 300, 400... ZC, M) para ver só as linhas desse grupo. Toque outra vez no mesmo grupo para voltar a mostrar todas.' },
     { target: '#toggle-btn', sb: 'open', t: 'Recolher o painel', p: 'Esconda ou mostre o painel para ver o mapa inteiro.' },
     { target: '#stops-btn', sb: 'close', t: 'Paragens', p: 'Mostra todas as paragens no mapa. Toque numa para ver as próximas passagens.' },
-    { v: mockStop(), t: 'Tempos reais na paragem', p: 'Ao tocar numa paragem abre-se a lista das próximas passagens, com o tempo real previsto para cada autocarro. "A chegar" significa que está mesmo a passar. Use ↻ para atualizar e toque no número da linha para ver o percurso.' },
+    { v: mockStop(), t: 'Tempos reais na paragem', p: 'Ao Selecionar numa paragem, vai-se abrir a lista das próximas passagens, com o tempo real previsto para cada autocarro.' },
     { target: '#gps-btn', sb: 'close', t: 'A sua localização', p: 'Centra o mapa onde você está.' },
     { target: '#jp-btn', sb: 'close', t: 'Planear viagem', p: 'Escolha linha, partida e chegada para ver horas e duração. Toque no ícone do autocarro para acompanhar a viagem.' },
-    { v: mockIsland, t: 'Viagem em curso', p: 'Ao seguir um autocarro, a viagem fica numa ilha no topo do mapa. Toque nela para expandir e no ✕ para terminar.' }
+    { v: mockIsland, t: 'Viagem em curso', p: 'Ao seguir um autocarro, a viagem fica numa ilha no topo do mapa. Toque nela para expandir e no ✕ para terminar.' },
+    { v: '<img class="intro-metrobus-logo" src="data:image/png;base64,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" alt="MetroBus do Porto">', t: 'MetroBus do Porto', p: 'Pode consultar o percurso e as paragens disponíveis no mapa. O MetroBus do Porto ainda não dispõe de posições GPS ou dados em tempo real.' }
 ];
 let introIdx = 0, introSidebarCollapsed = false;
 function introPlace() {
