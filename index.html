@@ -908,8 +908,11 @@ function renderArrivals(data) {
         badge.textContent = lineLabel(colorKey);
         badge.addEventListener('click', (e) => {
             e.stopPropagation();
-            closeStopPanel();
-            selectLine(colorKey);
+            if ((a.trip_id ?? a.tripId) != null && colorKey !== MB) flyToTripBus(a);
+            else {
+                closeStopPanel();
+                selectLine(colorKey);
+            }
         });
         const destEl = document.createElement('div');
         destEl.className = 'stop-arrival-dest';
