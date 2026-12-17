@@ -942,8 +942,11 @@ function flyToTripBus(a) {
     selectLine(bus.routeId, bus.directionId, true);
     pingBusId = String(bus.id);
     syncTrackedRings();
+    map.once('moveend', () => {
+        map.setView(marker.getLatLng(), 16, { animate: false });
+        marker.openPopup();
+    });
     map.flyTo(marker.getLatLng(), 16, { duration: 1 });
-    marker.openPopup();
 }
 function openStopPanel(stop) {
     _currentStop = stop;
@@ -1271,8 +1274,8 @@ async function updateBuses() {
             const iconHtml = `<div class="bus-wrapper"><div class="bus-dot" style="--bus-color: ${color}"></div><svg class="bus-direction" style="--bus-bearing: ${heading}deg" viewBox="0 0 40 40"><path d="M20 4l5 8H15z" fill="white" /></svg></div>`;
             const m = new L.Marker([lat, lon], {
                 icon: new L.DivIcon({ className: 'bus-custom-icon', html: iconHtml, iconSize: [40, 40], iconAnchor: [20, 20] })
-            }).addTo(map);
-            m.bindPopup(popupContent);
+                }).addTo(map);
+            m.bindPopup(popupContent, { autoPan: false });
             m.bus = { line, directionId };
             m.heading = heading;
             m.on('click', () => selectLine(m.bus.line, m.bus.directionId, true));
