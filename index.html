@@ -724,6 +724,8 @@ let currentRouteLayer = null;
 let stopLayers        = [];
 let selectedLine      = null;
 let pingBusId         = null;
+let followBusId       = null;
+let followFlying      = false;
 let selectedDirection = null;
 let busMarkers = {};
 let userMarker = null;
@@ -741,6 +743,7 @@ function closeStopPanel() {
 }
 map.on('zoomstart', () => { isZooming = true; });
 map.on('zoomend',   () => { isZooming = false; });
+map.on('dragstart', () => { followBusId = null; });
 map.on('locationfound', (e) => {
     userPos = e.latlng;
     if (!userMarker) {
@@ -934,19 +937,34 @@ function renderArrivals(data) {
         stopPanelBody.appendChild(row);
     });
 }
+function focusBus(bus) {
+    const marker = busMarkers[bus.id];
+    if (!marker) return;
+    followBusId = String(bus.id);
+    marker.openPopup();
+    recenterOnBus(true);
+}
+function recenterOnBus(force) {
+    if (followBusId == null || followFlying) return;
+    const m = busMarkers[followBusId];
+    if (!m) return;
+    const ll = m.getLatLng();
+    const off = map.latLngToContainerPoint(ll).distanceTo(map.getSize().divideBy(2));
+    if (!force && off < 30) return;
+    followFlying = true;
+    const done = () => { followFlying = false; isZooming = false; };
+    map.once('moveend', done);
+    setTimeout(done, 2500);
+    map.flyTo(ll, force ? 16 : map.getZoom(), { duration: 1 });
+}
 function flyToTripBus(a) {
     const tripId = a.trip_id ?? a.tripId ?? null;
     const bus = liveData.find(b => String(b.tripId ?? b.trip_id) === String(tripId));
-    const marker = bus && busMarkers[bus.id];
-    if (!bus || !marker) return;
+    if (!bus || !busMarkers[bus.id]) return;
     selectLine(bus.routeId, bus.directionId, true);
     pingBusId = String(bus.id);
     syncTrackedRings();
-    map.once('moveend', () => {
-        map.setView(marker.getLatLng(), 16, { animate: false });
-        marker.openPopup();
-    });
-    map.flyTo(marker.getLatLng(), 16, { duration: 1 });
+    focusBus(bus);
 }
 function openStopPanel(stop) {
     _currentStop = stop;
@@ -1100,11 +1118,7 @@ function updateBusPanel() {
         row.append(dot, right);
         row.addEventListener('click', () => {
             selectLine(bus.routeId, bus.directionId, true);
-            const marker = busMarkers[bus.id];
-            if (marker) {
-                map.flyTo(marker.getLatLng(), 16, { duration: 1 });
-                marker.openPopup();
-            }
+            focusBus(bus);
         });
         busPanelBody.appendChild(row);
     });
@@ -1118,6 +1132,7 @@ function makeStopMarker(stop, { radius, fillColor, weight = 2, color = '#fff' })
 }
 function selectLine(line, busDirectionId, byBus = false) {
     pingBusId = null;
+    followBusId = null;
     syncTrackedRings();
     selectedLine = line;
     selectedDirection = null;
@@ -1274,7 +1289,7 @@ async function updateBuses() {
             const iconHtml = `<div class="bus-wrapper"><div class="bus-dot" style="--bus-color: ${color}"></div><svg class="bus-direction" style="--bus-bearing: ${heading}deg" viewBox="0 0 40 40"><path d="M20 4l5 8H15z" fill="white" /></svg></div>`;
             const m = new L.Marker([lat, lon], {
                 icon: new L.DivIcon({ className: 'bus-custom-icon', html: iconHtml, iconSize: [40, 40], iconAnchor: [20, 20] })
-                }).addTo(map);
+            }).addTo(map);
             m.bindPopup(popupContent, { autoPan: false });
             m.bus = { line, directionId };
             m.heading = heading;
@@ -1286,6 +1301,7 @@ async function updateBuses() {
         if (!activeIds.has(id)) { map.removeLayer(busMarkers[id]); delete busMarkers[id]; }
     });
     liveData = data;
+    recenterOnBus(false);
     updateBusPanel();
     jpTrackUpdate();
     counterEl.innerText = `Autocarros: ${activeIds.size}`;
@@ -1381,6 +1397,7 @@ document.getElementById('stop-panel-reload').addEventListener('click', () => {
 });
 document.getElementById('bus-panel-close').addEventListener('click', () => {
     pingBusId = null;
+    followBusId = null;
     syncTrackedRings();
     busPanel.classList.remove('visible');
     selectedLine = null;
